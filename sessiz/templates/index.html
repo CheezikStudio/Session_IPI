@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Сессия.Контроль</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    {% if active_tab == 'statistics' %}<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>{% endif %}
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>body { font-family: 'Inter', sans-serif; }</style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800">
+    <nav class="sticky top-0 z-10 border-b border-slate-200 bg-white">
+        <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center gap-3">
+                <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 font-bold text-white">5+</div>
+                <span class="font-bold text-lg text-slate-900">Сессия.Контроль</span>
+            </div>
+            <div class="flex h-full items-center gap-1 text-sm font-semibold">
+                <a href="{{ url_for('index', tab='journal', group_id=selected_group) }}" class="rounded-lg px-4 py-2 {{ 'bg-indigo-100 text-indigo-700' if active_tab == 'journal' else 'text-slate-600 hover:bg-slate-100' }}">Журнал</a>
+                <a href="{{ url_for('index', tab='statistics', group_id=selected_group) }}" class="rounded-lg px-4 py-2 {{ 'bg-indigo-100 text-indigo-700' if active_tab == 'statistics' else 'text-slate-600 hover:bg-slate-100' }}">Статистика</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="rounded-xl border p-4 text-sm font-medium {{ 'border-rose-200 bg-rose-50 text-rose-700' if category == 'error' else 'border-emerald-200 bg-emerald-50 text-emerald-700' }}">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        {% if active_tab == 'journal' %}
+            <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div class="flex flex-col gap-4 border-b border-slate-200 p-6 lg:flex-row lg:items-center lg:justify-between">
+                    <div>
+                        <h1 class="text-2xl font-bold text-slate-900">Журнал экзаменов</h1>
+                        <p class="mt-1 text-sm text-slate-500">Оценки доступны для изменения только в дату экзамена: {{ today_str }}.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        {% for group in groups %}
+                            <a href="{{ url_for('index', tab='journal', group_id=group.id) }}" class="rounded-xl px-4 py-2 text-sm font-semibold {{ 'bg-indigo-600 text-white' if group.id == selected_group else 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">{{ group.name }}</a>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="flex flex-col gap-3 border-b border-slate-200 p-6 lg:flex-row">
+                    <form action="{{ url_for('add_student') }}" method="POST" class="flex flex-wrap gap-2">
+                        <input type="hidden" name="group_id" value="{{ selected_group }}">
+                        <input required name="full_name" placeholder="ФИО студента" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                        <button class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">+ Студент</button>
+                    </form>
+                    <form action="{{ url_for('add_exam') }}" method="POST" class="flex flex-wrap gap-2">
+                        <input type="hidden" name="group_id" value="{{ selected_group }}">
+                        <input required name="subject" placeholder="Предмет" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                        <input required type="date" name="exam_date" value="{{ today_str }}" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                        <button class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">+ Экзамен</button>
+                    </form>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="border-b-2 border-slate-200 bg-slate-50">
+                            <tr><th class="px-4 py-3 text-left">Студент</th>{% for exam in exams %}<th class="min-w-40 border-l border-slate-200 px-3 py-3 text-center"><span class="block text-xs font-normal text-slate-500">{{ exam.exam_date }}</span>{{ exam.subject }}</th>{% endfor %}<th class="border-l-2 border-slate-300 px-4 py-3 text-center">Средний балл</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for stat in student_stats %}
+                            <tr class="border-b border-slate-100"><td class="whitespace-nowrap px-4 py-3 font-medium text-slate-900">{{ stat.student.full_name }}</td>
+                                {% for exam in exams %}{% set grade = grades_map.get((stat.student.id, exam.id)) %}
+                                <td class="border-l border-slate-100 px-3 py-3 text-center">
+                                    {% if exam.exam_date == today_str %}
+                                    <form action="{{ url_for('set_grade') }}" method="POST" class="flex justify-center gap-1"><input type="hidden" name="student_id" value="{{ stat.student.id }}"><input type="hidden" name="exam_id" value="{{ exam.id }}"><input type="hidden" name="group_id" value="{{ selected_group }}">{% for value, color in [('5','emerald'), ('4','blue'), ('3','amber'), ('2','rose'), ('Н','slate')] %}<button type="submit" name="grade" value="{{ value }}" class="h-7 w-7 rounded-lg text-xs font-bold {{ 'bg-' + color + '-600 text-white' if grade == value else 'border border-slate-200 bg-white text-slate-600 hover:bg-' + color + '-50' }}">{{ value }}</button>{% endfor %}</form>
+                                    {% else %}
+                                    <span class="font-semibold {{ 'text-slate-900' if grade else 'text-slate-400' }}">{{ grade or '—' }}</span><span class="mt-1 block text-[10px] text-slate-400">редактирование закрыто</span>
+                                    {% endif %}
+                                </td>{% endfor %}
+                                <td class="border-l-2 border-slate-300 bg-slate-50 px-4 py-3 text-center font-bold text-indigo-700">{{ stat.avg_grade or '—' }}</td>
+                            </tr>
+                            {% else %}<tr><td colspan="{{ exams|length + 2 }}" class="px-4 py-10 text-center text-slate-500">В выбранной группе пока нет студентов.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% else %}
+            <section class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h1 class="text-xl font-bold text-slate-900">Статистика по группам</h1><p class="mb-4 mt-1 text-sm text-slate-500">Средний балл и распределение оценок.</p><div class="space-y-3">{% for group in group_stats %}<div class="flex items-center justify-between rounded-xl bg-slate-50 p-3"><div><div class="font-semibold">{{ group.name }}</div><div class="text-xs text-slate-500">5: {{ group.count_5 or 0 }} · 4: {{ group.count_4 or 0 }} · 3: {{ group.count_3 or 0 }} · 2: {{ group.count_2 or 0 }} · Н: {{ group.count_n or 0 }}</div></div><b class="text-indigo-600">{{ group.avg_grade or '—' }}</b></div>{% endfor %}</div></div>
+                <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 class="font-bold text-slate-900">Успеваемость</h2><div class="mt-4 h-64"><canvas id="groupsChart"></canvas></div></div>
+                <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 class="font-bold text-slate-900">Лучшие студенты</h2><div class="mt-3 divide-y divide-slate-100">{% for student in top_students %}<div class="flex items-center justify-between py-3"><div><div class="font-medium">{{ student.full_name }}</div><div class="text-xs text-slate-500">{{ student.group_name }} · экзаменов: {{ student.exams_passed }}</div></div><b class="rounded-lg bg-emerald-50 px-2 py-1 text-emerald-700">{{ student.avg_grade }}</b></div>{% else %}<p class="py-4 text-sm text-slate-500">Пока нет оценок.</p>{% endfor %}</div></div>
+            </section>
+            <script>new Chart(document.getElementById('groupsChart'), {type: 'bar', data: {labels: [{% for group in group_stats %}'{{ group.name }}',{% endfor %}], datasets: [{label: 'Средний балл', data: [{% for group in group_stats %}{{ group.avg_grade or 0 }},{% endfor %}], backgroundColor: '#4f46e5', borderRadius: 8}]}, options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true, max: 5}}}});</script>
+        {% endif %}
+    </main>
+</body>
+</html>
